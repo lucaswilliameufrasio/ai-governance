@@ -1,0 +1,9 @@
+budget 1 naive 250 atomic 250
+budget 10 naive 2500 atomic 2500
+budget 100 naive 25000 atomic 10000
+budget 1000 naive 250000 atomic 10000
+budget 10000 naive 2500000 atomic 10000
+ttl 1 stale 90
+ttl 5 stale 490
+ttl 60 stale 5990
+ttl 300 stale 29990
