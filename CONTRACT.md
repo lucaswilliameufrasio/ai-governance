@@ -1,0 +1,38 @@
+# Tucano — contrato do primeiro piloto
+
+O catálogo registra agentes, skills, modelos e MCPs por origem, caminho,
+SHA resolvido, revisão aprovada e clientes compatíveis. O conector local
+verifica o SHA antes de instalar. Primeiro piloto: um agente que consulta
+logs fictícios, com leitura (10) e exportação (11) como ações distintas.
+
+1. Emitir uma solicitação com identidade verificada do usuário, agente,
+   perfil, domínio, ferramenta, ação e revisão. Cada delegação restringe
+   o escopo; permissões dos agentes não são somadas às do usuário.
+2. Resolver os IDs com o dicionário da versão publicada pelo
+   [Cacique](https://github.com/lucaswilliameufrasio/policy-platform/blob/main/CONTRACT.md).
+   Exigir autorização para todos os elos da delegação na mesma versão.
+   A persona dev (nó 3) lê, mas não exporta. Após a versão 8 perde a leitura.
+3. Só executar se o [Guará](https://github.com/lucaswilliameufrasio/guara-authz)
+   responder positivamente na versão esperada e houver reserva financeira
+   quando aplicável. Negar em caso de contexto ausente, erro de I/O ou
+   versão antiga. Não considerar um recurso governado se puder ser chamado
+   diretamente pelo cliente sem passar pelo conector ou gateway.
+4. Registrar decisão, revisão, duração, consumo e custo por tarefa concluída.
+   Evitar armazenar prompt, argumentos sensíveis ou credenciais.
+
+## Configuração por instalação
+
+| Opção | Quando escolher | Após reiniciar |
+|---|---|---|
+| Memória | Catálogo pequeno ou sessão efêmera | Recarregar snapshot aprovado |
+| Híbrido | Máquina compartilhada, cache ajustável em KiB | Reabrir banco e validar versão |
+| Disco | RAM escassa, aceita mais I/O | Reabrir banco e validar versão |
+
+O operador escolhe o perfil, não o agente. Exibir tamanho real do banco,
+RSS, latência p95/p99 e tempo de publicação. Cache de páginas não é limite
+de RAM do processo. Comparar custo de memória, armazenamento e IOPS antes
+de recomendar um modo. Para trocar, preparar o destino, validar equivalência
+e só então redirecionar as leituras. Não há migração automática nesta etapa.
+
+Design system reservado ao Neon após escolha visual. Piloto e painel são
+especificações; as implementações de armazenamento ficam no Guará.

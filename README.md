@@ -1,4 +1,6 @@
-# Governança de IA — proposta pessoal
+# Tucano — governança de IA
+
+[Primeiro piloto e perfis de armazenamento do Guará](CONTRACT.md)
 
 Catálogo local para agentes, skills, servidores MCP, ferramentas, modelos
 e provedores. A primeira decisão é se a coordenação entre clientes compensa
