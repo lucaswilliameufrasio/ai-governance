@@ -35,6 +35,15 @@ atual, ajustes e folga observada. A falta no cache do SQLite não implica
 uma operação faturada pelo provedor. O controle local não altera a política
 publicada ou seu hash, nem serve de autorização para exceder o orçamento.
 
+Para cada conexão adaptativa, o operador pode fornecer `CacheBudget` do
+Guará: meta horária, preço por GiB-h e preço efetivo por milhão de faltas,
+em milionésimos de dólar. Separar o teto de RAM (`ceiling_kib`) da projeção
+total (`ram_microusd_hour` + `reads_microusd_hour`). `over_budget` é um
+alerta, sem efeito sobre autorizações ou reservas de inferência. Não somar
+projeções consecutivas como se fossem despesas realizadas. Exibir valores
+ausentes como não configurados. Registrar `last_action` para distinguir
+pressão de memória, ociosidade, latência, faltas e limite financeiro.
+
 O operador escolhe o perfil, não o agente. Exibir tamanho real do banco,
 RSS, latência p95/p99 e tempo de publicação. Cache de páginas não é limite
 de RAM do processo. Comparar custo de memória, armazenamento e IOPS antes
