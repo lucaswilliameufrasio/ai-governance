@@ -27,6 +27,13 @@ logs fictícios, com leitura (10) e exportação (11) como ações distintas.
 | Memória | Catálogo pequeno ou sessão efêmera | Recarregar snapshot aprovado |
 | Híbrido | Máquina compartilhada, cache ajustável em KiB | Reabrir banco e validar versão |
 | Disco | RAM escassa, aceita mais I/O | Reabrir banco e validar versão |
+| Adaptativo | Carga variável, com piso e teto de cache por conexão | Reabrir no piso e validar versão |
+
+No adaptativo, definir o orçamento por conexão, a reserva de memória, a meta
+de p95 e as faltas de páginas toleradas por mil decisões. Mostrar o alvo
+atual, ajustes e folga observada. A falta no cache do SQLite não implica
+uma operação faturada pelo provedor. O controle local não altera a política
+publicada ou seu hash, nem serve de autorização para exceder o orçamento.
 
 O operador escolhe o perfil, não o agente. Exibir tamanho real do banco,
 RSS, latência p95/p99 e tempo de publicação. Cache de páginas não é limite
