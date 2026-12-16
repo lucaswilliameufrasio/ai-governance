@@ -20,6 +20,22 @@ logs fictícios, com leitura (10) e exportação (11) como ações distintas.
 4. Registrar decisão, revisão, duração, consumo e custo por tarefa concluída.
    Evitar armazenar prompt, argumentos sensíveis ou credenciais.
 
+## Piloto local implementado
+
+```js
+const sdk = require('../guara-authz/sdk/guara.cjs');
+const check = require('./guara.cjs').authorizer(sdk, '../guara-authz/target/release/guara', 'lab.sqlite');
+const result = check(7, [1, 3], 11);
+// result.allowed === false, result.checks[1].path = [3, 2]
+```
+
+O adaptador usa somente leitura. Quem chama resolve identidades e versão
+do dicionário antes da consulta. Erro interrompe a operação; não há
+fallback permissivo. O piloto integra a autorização, sem captura de
+identidade, UI ou débito financeiro. Para reproduzir com os três checkouts
+lado a lado, rode no `guara-authz`: `cargo build --locked --release --bin guara`
+e `node sdk/pilot.cjs --integration`.
+
 ## Configuração por instalação
 
 | Opção | Quando escolher | Após reiniciar |
