@@ -22,4 +22,4 @@ jobs:
       - run: node --check experiments/budget-cache.cjs
       - shell: bash
         run: node experiments/budget-cache.cjs | diff -u experiments/budget-cache.log -
-      - run: node --check budget.cjs && node --test budget.test.cjs
+      - run: node --check budget.cjs && node --check gateway.cjs && node --test budget.test.cjs gateway.test.cjs

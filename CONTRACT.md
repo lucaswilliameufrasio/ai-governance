@@ -52,6 +52,25 @@ no mesmo host. No teste, oito processos tentaram 400 reservas de 250 µUSD
 contra 10.000 µUSD: exatamente 40 foram aceitas (`node --test budget.test.cjs`).
 Ainda não há captura de identidade: o chamador informa a conta.
 
+## Chamada governada
+
+`gateway.cjs` encadeia as peças numa única função:
+
+1. `identity.resolve(sessão)` devolve `{account, nodes}` de fonte confiável
+   (sessão do IdP ou token já verificado pelo host), nunca do agente.
+   `nodes` traz todos os elos da delegação: usuário, agente e subagentes.
+2. Todos os elos precisam ser autorizados pelo Guará na versão pedida.
+   Negação devolve o elo bloqueado e o caminho da regra; versão antiga
+   ou falha de armazenamento lança erro e nada é reservado.
+3. Reserva do custo máximo. Saldo insuficiente nega antes de executar.
+4. A chamada roda uma vez. Repetir a mesma chave devolve `duplicate` e
+   não executa de novo. Falha libera a reserva; custo desconhecido cobra
+   o máximo reservado e marca `estimated`.
+
+O provedor de identidade ainda não foi escolhido: o resolvedor é injetado.
+Testes: `node --test gateway.test.cjs` (autorizador falso) e, no Guará,
+`node sdk/governed.cjs` (binário real, três checkouts lado a lado).
+
 ## Configuração por instalação
 
 | Opção | Quando escolher | Após reiniciar |
