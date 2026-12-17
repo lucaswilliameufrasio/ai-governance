@@ -36,6 +36,22 @@ identidade, UI ou débito financeiro. Para reproduzir com os três checkouts
 lado a lado, rode no `guara-authz`: `cargo build --locked --release --bin guara`
 e `node sdk/pilot.cjs --integration`.
 
+## Reserva de orçamento implementada
+
+`budget.cjs` (Node 26, `node:sqlite`) guarda limites e reservas em
+milionésimos de dólar. Fluxo por chamada: autorizar no Guará, `reserve`
+com o custo máximo, executar, `settle` com o custo real ou `release` em
+falha. A chave é de idempotência: repetir devolve o mesmo resultado, e
+reutilizar a chave com outro valor é erro. Reservas vencidas liberam o
+saldo na próxima reserva da conta; um `settle` tardio ainda é cobrado e
+volta marcado como `late`. Custo acima do reservado é registrado e
+devolvido em `overrun`, não escondido.
+
+Escritores se serializam com `BEGIN IMMEDIATE`, inclusive entre processos
+no mesmo host. No teste, oito processos tentaram 400 reservas de 250 µUSD
+contra 10.000 µUSD: exatamente 40 foram aceitas (`node --test budget.test.cjs`).
+Ainda não há captura de identidade: o chamador informa a conta.
+
 ## Configuração por instalação
 
 | Opção | Quando escolher | Após reiniciar |
