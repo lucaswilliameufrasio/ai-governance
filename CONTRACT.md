@@ -67,8 +67,31 @@ Ainda não há captura de identidade: o chamador informa a conta.
    não executa de novo. Falha libera a reserva; custo desconhecido cobra
    o máximo reservado e marca `estimated`.
 
-O provedor de identidade ainda não foi escolhido: o resolvedor é injetado.
-Testes: `node --test gateway.test.cjs` (autorizador falso) e, no Guará,
+Duas opções de identidade (`identity.cjs`); o operador escolhe uma:
+
+| Opção | Quando usar | Identidade |
+|---|---|---|
+| `muira` (padrão) | Várias máquinas, equipe, perfil `ops` | JWT do Muira verificado localmente |
+| `localUser` | Um usuário, uma máquina, offline | Conta do sistema operacional do lançador |
+
+`muira({issuer, audience, bindings, agents, requireMfa, maxAgeSeconds})`
+verifica um token que o host já obteve: só RS256, `iss`, `aud` igual ao
+client id, `exp`, `kid` no JWKS. Chaves que não são RSA (o Muira publica
+ML-DSA-44 como `AKP`) são ignoradas, e um `kid` desconhecido força nova
+leitura do JWKS no máximo uma vez por minuto. Tokens de máquina são
+recusados. Usuários são ligados por `sub`, nunca por e-mail. Para `ops`,
+`requireMfa` exige `mfa` em `amr` e, com `maxAgeSeconds`, um `auth_time`
+recente; a falta devolve `mfa_required`, para o host reenviar ao Muira com
+`acr_values=mfa&max_age=...`. Falha de rede ao ler o JWKS lança erro.
+
+Nas duas opções, `bindings` liga o usuário a `{account, node}` e `agents`
+liga o nome do agente, informado pelo lançador confiável, a um nó do Guará.
+Usuário ou agente fora da configuração é negado.
+
+Ainda falta o login: obter o token do Muira (Authorization Code + PKCE com
+redirect em loopback e refresh guardado no cofre do sistema). Isso exige
+registrar um client do Tucano no console do Muira, que só o dono faz.
+Testes: `node --test gateway.test.cjs identity.test.cjs` (autorizador e Muira falsos, JWKS com AKP antes da RSA) e, no Guará,
 `node sdk/governed.cjs` (binário real, três checkouts lado a lado).
 
 ## Configuração por instalação

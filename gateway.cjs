@@ -15,7 +15,10 @@ function gateway({ identity, authorize, budget, now = Date.now }) {
     if (typeof call !== 'function') {
       throw new Error('Missing call');
     }
-    const who = identity.resolve(session);
+    const who = await identity.resolve(session);
+    if (who?.error) {
+      return { status: 'denied', reason: who.error };
+    }
     if (!who || typeof who.account !== 'string' || !Array.isArray(who.nodes) || !who.nodes.length) {
       return { status: 'denied', reason: 'unauthenticated' };
     }

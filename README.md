@@ -73,10 +73,11 @@ políticas versionadas a cache de permissões finais. Medir propagação real.
   comparar portal e hospedagem com [Portals](https://blog.cloudflare.com/zero-trust-mcp-server-portals/)
   e [Code Mode](https://blog.cloudflare.com/code-mode-mcp/) para redução de contexto.
 
-O painel mostrado pela Valcann não foi identificado. Ensaio de quatro horas:
-30 min de pré-requisitos, 60 min de catálogo e skill Git, 60 min de acesso
-dev/ops, 60 min de custo e revogação e 30 min para exportar evidências e
-remover recursos. Não há dados de custo real de nuvem nesta rodada.
+O painel mostrado pela Valcann foi identificado:
+[Agentic AI Control Plane](https://github.com/aws-samples/sample-agentic-ai-control-plane).
+Use o [prompt para o Claude Code na sandbox](workshop.md) para implantar ou
+reaproveitar a plataforma e testar os três projetos. LiteLLM é uma referência
+separada. Não há dados de custo real de nuvem nesta rodada.
 
 Após aprovação da definição, Neon responde pelo design system completo com
 referências e escolha visual do usuário. Divisão proposta: Grok (pesquisa),
