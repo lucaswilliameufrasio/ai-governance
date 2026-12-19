@@ -56,7 +56,7 @@ test('muira resolver verifies tokens against a mixed RSA + AKP JWKS', async () =
   try {
     const id = muira({ issuer: fake.issuer, audience: 'tucano-dev', bindings, agents, now: () => clock });
     const t = Math.floor(clock / 1000);
-    const claims = { iss: fake.issuer, aud: 'tucano-dev', sub: 'user-uuid-1', exp: t + 3600, iat: t };
+    const claims = { iss: fake.issuer, aud: 'tucano-dev', sub: 'user-uuid-1', exp: t + 3600, iat: t, token_use: 'access' };
     const ok = sign(k1, claims);
     assert.deepEqual(await id.resolve({ token: ok, agents: ['claude-code'] }), { account: 'lucas', nodes: [3, 30] });
 
@@ -70,6 +70,8 @@ test('muira resolver verifies tokens against a mixed RSA + AKP JWKS', async () =
     await bad(ok.slice(0, -4) + 'AAAA');
     await bad('not.a.jwt');
     await bad(sign(k1, { ...claims, token_use: 'machine' }), 'machine_token');
+    const { token_use: _drop, ...idToken } = claims; // id_token: no token_use
+    await bad(sign(k1, idToken));
     await bad(sign(k1, { ...claims, sub: 'stranger' }), 'unknown_subject');
 
     // Key rotation: unknown kid triggers a re-fetch, rate limited to once a minute.

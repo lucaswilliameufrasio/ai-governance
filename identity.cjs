@@ -45,17 +45,18 @@ function b64json(part) {
   return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
 }
 
-// Option 2: Muira (OIDC). Verifies a Muira JWT (access or id token) the host
-// already obtained: RS256 only, iss, aud, exp, kid. Users are keyed by `sub`.
-function muira({
-  issuer, audience, bindings, agents = {}, requireMfa = false, maxAgeSeconds,
-  fetch = globalThis.fetch, now = () => Date.now(), leewaySeconds = 30,
-}) {
+function checkIssuer(issuer) {
   const url = new URL(issuer);
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
     throw new Error('Issuer must be https');
   }
+}
+
+// Verifies Muira JWT signatures and the shared claims: RS256 only, `kid` in
+// the JWKS, `iss`, `aud`, `exp`, string `sub`. Callers check token kind.
+function jwtVerifier({ issuer, audience, fetch = globalThis.fetch, now = () => Date.now(), leewaySeconds = 30 }) {
+  checkIssuer(issuer);
   if (typeof audience !== 'string' || !audience) {
     throw new Error('Missing audience');
   }
@@ -63,15 +64,23 @@ function muira({
   let jwksUri = null;
   let lastFetch = -Infinity;
 
+  async function json(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Muira returned ${response.status} for ${url}`);
+    }
+    return response.json();
+  }
+
   async function refresh() {
     if (!jwksUri) {
-      const discovery = await (await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`)).json();
+      const discovery = await json(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`);
       if (discovery.issuer !== issuer) {
         throw new Error('Issuer mismatch in discovery');
       }
       jwksUri = discovery.jwks_uri;
     }
-    const jwks = await (await fetch(jwksUri)).json();
+    const jwks = await json(jwksUri);
     const next = new Map();
     for (const jwk of jwks.keys ?? []) {
       // Ignore key types we do not use (e.g. AKP / ML-DSA-44), per RFC 7517.
@@ -95,7 +104,7 @@ function muira({
     return keys.get(kid);
   }
 
-  async function verify(token) {
+  return async function verify(token) {
     const parts = typeof token === 'string' ? token.split('.') : [];
     if (parts.length !== 3) {
       return { error: 'invalid_token' };
@@ -126,10 +135,34 @@ function muira({
         claims.exp + leewaySeconds < t || typeof claims.sub !== 'string') {
       return { error: 'invalid_token' };
     }
+    return { claims };
+  };
+}
+
+// Option 2: Muira (OIDC). Verifies a Muira access token the host already
+// obtained (see login.cjs). Only `token_use: "access"` is accepted: id tokens
+// are for the client that logged in, never bearer credentials, and machine
+// tokens have no user. Users are keyed by `sub`, never by email.
+function muira({
+  issuer, audience, bindings, agents = {}, requireMfa = false, maxAgeSeconds,
+  fetch = globalThis.fetch, now = () => Date.now(), leewaySeconds = 30,
+}) {
+  const verifyJwt = jwtVerifier({ issuer, audience, fetch, now, leewaySeconds });
+
+  async function verify(token) {
+    const checked = await verifyJwt(token);
+    if (checked.error) {
+      return checked;
+    }
+    const { claims } = checked;
     if (claims.token_use === 'machine') {
       return { error: 'machine_token' };
     }
+    if (claims.token_use !== 'access') {
+      return { error: 'invalid_token' };
+    }
     if (requireMfa) {
+      const t = Math.floor(now() / 1000);
       const amr = Array.isArray(claims.amr) ? claims.amr : [];
       const fresh = maxAgeSeconds === undefined ||
         (Number.isFinite(claims.auth_time) && t - claims.auth_time <= maxAgeSeconds);
@@ -152,4 +185,4 @@ function muira({
   };
 }
 
-module.exports = { localUser, muira };
+module.exports = { localUser, muira, jwtVerifier, checkIssuer };
