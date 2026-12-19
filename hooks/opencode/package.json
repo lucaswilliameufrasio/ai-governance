@@ -1,0 +1,6 @@
+{
+  "name": "tucano-opencode",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./index.js" }
+}

@@ -134,6 +134,70 @@ Outros testes: `node --test gateway.test.cjs identity.test.cjs` (autorizador
 e Muira falsos, JWKS com AKP antes da RSA) e, no Guará, `node sdk/governed.cjs`
 (binário real, três checkouts lado a lado).
 
+## API local e hooks dos harnesses
+
+`tucano-serve.cjs` sobe a API local (`server.cjs`) a partir de
+`~/.config/tucano/server.json`: identidade (`muira` ou `local`), ligações de
+usuários e agentes, binário e banco do Guará, banco e limites do orçamento.
+Os limites do arquivo valem como fonte da verdade e são regravados a cada início.
+
+- **Transporte:** socket Unix com permissão 0600, num diretório 0700 em
+  `$XDG_RUNTIME_DIR/tucano/`. Não abre porta TCP, então páginas no navegador e
+  outros usuários da máquina não alcançam a API. O servidor recusa um diretório
+  com permissão mais aberta e um segundo servidor no mesmo socket.
+- **Rotas:** `GET /v1/health`, `POST /v1/authorize` (só autorização),
+  `POST /v1/holds`, `/v1/holds/settle` e `/v1/holds/release`. O token do Muira
+  vai em `Authorization: Bearer`.
+- **Versão da política:** o servidor lê a versão vigente no Guará (operação
+  `head`). Se o Cacique publicar no meio de uma decisão, repete uma vez. Uma
+  revogação vale na consulta seguinte, sem reiniciar.
+- **Reservas:** as chaves são separadas por conta. Um usuário não cobra, não
+  libera e nem descobre a reserva de outro.
+- **Falhas:** qualquer erro do Guará ou do orçamento responde 503, sem detalhes.
+  Requisição malformada recebe 400, 413 ou 415.
+
+Limite de confiança: qualquer processo do mesmo usuário alcança o socket. O
+nome do agente é um rótulo da configuração do lançador, não uma prova. O que é
+autenticado é o usuário (ou a conta do Muira).
+
+### Hooks
+
+`hooks/decide.cjs` mapeia ferramenta → capacidade do Guará
+(`~/.config/tucano/hook.json`) e consulta `/v1/authorize`. A resposta só pode
+ser **negar** ou **não se opor**: o Tucano nunca libera algo que o harness
+perguntaria ao usuário. `unmapped` e `onError` escolhem entre negar (padrão) e
+deixar passar.
+
+| Harness | Integração | Nomes das ferramentas |
+|---|---|---|
+| Claude Code | `hooks/claude-code.cjs` como hook `PreToolUse` | `Bash`, `Write`, `Edit`, `Read`, `mcp__*` |
+| OpenCode V2 | plugin `hooks/opencode` (hook de permissão `evaluate`; `tool.execute.before` no V1) | `shell`, `edit`, `read`, ... |
+
+No OpenCode, o plugin roda no serviço compartilhado. Por isso o caminho do
+`hook.json` vai nas opções do plugin, não numa variável de ambiente:
+
+```jsonc
+{"plugins": [{"package": "/caminho/ai-governance/hooks/opencode",
+              "options": {"config": "/caminho/hook.json"}}]}
+```
+
+Grok ainda não tem integração: falta confirmar se ele oferece hooks.
+
+Provas em harness real (19/12/2026), com Guará real e identidade local:
+
+- **OpenCode 2.6.4** com `--auto`: o `shell` foi negado com o motivo da
+  política. Depois que a política tirou a proibição, na v2 e sem reiniciar, o
+  mesmo comando rodou.
+- **Claude Code 2.1.353** com `--allowedTools Bash`: o hook `PreToolUse` negou
+  o `Bash` com o mesmo motivo.
+
+No primeiro teste, o OpenCode deixou passar porque a configuração usava
+`bash`. No V2 a ação se chama `shell`.
+
+Testes automáticos: `node --test server.test.cjs` (socket, permissões,
+isolamento entre contas, falha fechada e o script do hook do Claude Code) e,
+no Guará, `node sdk/governed.cjs` (API com o binário real e revogação na v9).
+
 ## Configuração por instalação
 
 | Opção | Quando escolher | Após reiniciar |

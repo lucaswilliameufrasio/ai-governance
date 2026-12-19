@@ -9,4 +9,10 @@ function authorizer({ client }, binary, database) {
     return {allowed: checks.every(check => check.decision.allowed === true), checks};
   };
 }
-module.exports = { authorizer };
+// Current published policy version (0 before the first publish).
+function headReader({ client }, binary, database) {
+  const read = client(binary, database, 'reader');
+  return () => read([{ op: 'head' }])[0].version;
+}
+
+module.exports = { authorizer, headReader };
