@@ -78,8 +78,9 @@ Duas opções de identidade (`identity.cjs`); o operador escolhe uma:
 verifica um token que o host já obteve: só RS256, `iss`, `aud` igual ao
 client id, `exp`, `kid` no JWKS. Chaves que não são RSA (o Muira publica
 ML-DSA-44 como `AKP`) são ignoradas, e um `kid` desconhecido força nova
-leitura do JWKS no máximo uma vez por minuto. Tokens de máquina são
-recusados. Usuários são ligados por `sub`, nunca por e-mail. Para `ops`,
+leitura do JWKS no máximo uma vez por minuto. Só access tokens
+(`token_use: "access"`) são aceitos: o `id_token` e os tokens de máquina
+são recusados. Usuários são ligados por `sub`, nunca por e-mail. Para `ops`,
 `requireMfa` exige `mfa` em `amr` e, com `maxAgeSeconds`, um `auth_time`
 recente; a falta devolve `mfa_required`, para o host reenviar ao Muira com
 `acr_values=mfa&max_age=...`. Falha de rede ao ler o JWKS lança erro.
@@ -88,11 +89,50 @@ Nas duas opções, `bindings` liga o usuário a `{account, node}` e `agents`
 liga o nome do agente, informado pelo lançador confiável, a um nó do Guará.
 Usuário ou agente fora da configuração é negado.
 
-Ainda falta o login: obter o token do Muira (Authorization Code + PKCE com
-redirect em loopback e refresh guardado no cofre do sistema). Isso exige
-registrar um client do Tucano no console do Muira, que só o dono faz.
-Testes: `node --test gateway.test.cjs identity.test.cjs` (autorizador e Muira falsos, JWKS com AKP antes da RSA) e, no Guará,
-`node sdk/governed.cjs` (binário real, três checkouts lado a lado).
+### Login com o Muira
+
+`tucano-auth.cjs` (sobre `login.cjs`) obtém o token numa máquina de
+desenvolvimento:
+
+```sh
+mkdir -p ~/.config/tucano
+echo '{"issuer":"https://auth.lucaswilliameufrasio.com","clientId":"<client id>","redirectUri":"http://127.0.0.1:53682/callback"}' > ~/.config/tucano/muira.json
+node tucano-auth.cjs set-secret < arquivo-com-o-segredo   # vai para o cofre, não para o disco
+node tucano-auth.cjs login          # --mfa pede segundo fator recente (perfil ops)
+node tucano-auth.cjs status         # sub, amr e validade; nunca imprime token
+node tucano-auth.cjs token          # access token válido no stdout, para o host
+node tucano-auth.cjs logout         # revoga o refresh no Muira e apaga o local
+```
+
+- Authorization Code com PKCE `S256`, `state` e `nonce`. O callback em
+  loopback só aceita o pedido com o `state` certo; qualquer outro recebe 400
+  e é ignorado. O `id_token` precisa ter o `nonce` enviado e `aud` igual ao
+  client id.
+- O Muira não tem client público e confere o `redirect_uri` exato, porta
+  incluída. Por isso o client do Tucano é confidencial, a porta é fixa e o
+  segredo fica no cofre do sistema (Secret Service, via `secret-tool`), assim
+  como a sessão. O valor entra pelo stdin e nunca aparece na lista de processos.
+- O refresh roda dentro de uma trava entre processos, e a sessão é relida
+  depois de pegar a trava. Assim, dois processos nunca reutilizam o mesmo
+  refresh token, o que faria o Muira revogar a família inteira. Se a resposta
+  for `invalid_grant`, a sessão local é apagada e o comando sai com código 3
+  (`login_required`). Se o Muira estiver fora do ar, a sessão é mantida.
+
+Testes:
+
+- `node --test login.test.cjs`: Muira falso com PKCE, rotação e revogação
+  da família.
+- `experiments/muira-local.sh up` e depois `node experiments/muira-e2e.cjs`:
+  Muira real e descartável em Docker, com chaves aleatórias e rede própria.
+  O teste faz o setup do primeiro admin, registra o client, faz o login PKCE,
+  roda uma chamada governada pelo Guará, recusa o `id_token` como bearer,
+  rotaciona o refresh e confirma que reutilizar o refresh antigo revoga a
+  família. Não está no CI, porque a imagem do Muira vem de um repositório
+  privado.
+
+Outros testes: `node --test gateway.test.cjs identity.test.cjs` (autorizador
+e Muira falsos, JWKS com AKP antes da RSA) e, no Guará, `node sdk/governed.cjs`
+(binário real, três checkouts lado a lado).
 
 ## Configuração por instalação
 
