@@ -8,7 +8,7 @@
 //   "caps": {"Bash": 20, "Write": 21, "Edit": 21, "mcp__*": 30},
 //   "unmapped": "deny",                  // or "pass": tools without a cap
 //   "onError": "deny",                   // or "pass": Tucano down or no login
-//   "muira": true,                       // send the tucano-auth access token
+//   "muira": true,                       // send the tucano-auth access token (or a muira.json path)
 //   "socket": "optional"
 // }
 const fs = require('node:fs');
@@ -34,10 +34,14 @@ function capFor(caps, tool) {
   return best ? best[1] : undefined;
 }
 
-async function muiraToken() {
-  const { muiraLogin } = require('../login.cjs');
-  const file = process.env.TUCANO_MUIRA_CONFIG ?? path.join(os.homedir(), '.config/tucano/muira.json');
-  return muiraLogin(JSON.parse(fs.readFileSync(file, 'utf8'))).accessToken();
+// `muira: true` uses the default tucano-auth config; a string is its path
+// (harness services do not inherit the shell's environment).
+async function muiraToken(muira) {
+  const { muiraLogin, storeFor } = require('../login.cjs');
+  const file = typeof muira === 'string' ? muira
+    : process.env.TUCANO_MUIRA_CONFIG ?? path.join(os.homedir(), '.config/tucano/muira.json');
+  const { issuer, clientId, redirectUri, ...storage } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return muiraLogin({ issuer, clientId, redirectUri, store: storeFor(storage) }).accessToken();
 }
 
 // Returns {deny: false} or {deny: true, reason}.
@@ -50,7 +54,7 @@ async function decide(tool, { config = loadConfig(), token = muiraToken, send = 
   let bearer;
   if (config.muira) {
     try {
-      bearer = await token();
+      bearer = await token(config.muira);
     } catch (error) {
       return fail(error.code === 'login_required' ? 'Tucano: faça login com `tucano-auth login`' : 'Tucano: não foi possível obter o token do Muira');
     }

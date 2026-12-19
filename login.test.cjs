@@ -179,3 +179,24 @@ test('login with PKCE, refresh rotation under a cross-process lock, revocation',
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('file store: 0600 file in a 0700 dir, atomic set/get/delete', () => {
+  const { fileStore, storeFor } = require('./login.cjs');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tucano-fs-')), 'state');
+  try {
+    const store = fileStore({ service: 'probe', dir });
+    assert.equal(store.get('session'), null);
+    store.set('client_secret', 's1');
+    store.set('session', '{"a":1}');
+    assert.equal(store.get('client_secret'), 's1');
+    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(path.join(dir, 'probe.secrets.json')).mode & 0o777, 0o600);
+    store.delete('session');
+    assert.equal(store.get('session'), null);
+    assert.equal(fileStore({ service: 'probe', dir }).get('client_secret'), 's1');
+    assert.deepEqual(fs.readdirSync(dir), ['probe.secrets.json']);
+    assert.throws(() => storeFor({ store: 'plaintext' }), /keyring.*file/);
+  } finally {
+    fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+  }
+});

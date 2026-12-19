@@ -8,6 +8,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { checkIssuer, jwtVerifier } = require('./identity.cjs');
 
@@ -16,6 +18,7 @@ const random = () => crypto.randomBytes(32).toString('base64url');
 // Linux Secret Service through libsecret's `secret-tool`. Values go through
 // stdin, so they never appear in the process list.
 function keyring({ service = 'tucano', run = execFileSync } = {}) {
+  service = service || 'tucano';
   return {
     get(name) {
       try {
@@ -35,6 +38,52 @@ function keyring({ service = 'tucano', run = execFileSync } = {}) {
       }
     },
   };
+}
+
+// Opt-in fallback when no Secret Service is available (e.g. KWallet with its
+// Secret Service API disabled). Plain JSON, mode 0600 in a 0700 directory,
+// written atomically. Weaker than a keyring: any process of this user (and
+// backups of the home) can read it.
+function fileStore({ service = 'tucano', dir = path.join(os.homedir(), '.local/state/tucano') } = {}) {
+  const file = path.join(dir, `${service}.secrets.json`);
+  const read = () => {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        return {};
+      }
+      throw error;
+    }
+  };
+  const write = data => {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  };
+  return {
+    get: name => read()[name] ?? null,
+    set(name, value) {
+      write({ ...read(), [name]: value });
+    },
+    delete(name) {
+      const data = read();
+      delete data[name];
+      write(data);
+    },
+  };
+}
+
+// {store: "keyring" (default) | "file", keyringService} from muira.json.
+function storeFor({ store = 'keyring', keyringService } = {}) {
+  if (store === 'file') {
+    return fileStore({ service: keyringService || 'tucano' });
+  }
+  if (store !== 'keyring') {
+    throw new Error('store must be "keyring" or "file"');
+  }
+  return keyring({ service: keyringService });
 }
 
 function memoryStore(initial = {}) {
@@ -96,7 +145,7 @@ function muiraLogin({
   if (!clientId) {
     throw new Error('Missing clientId');
   }
-  const lock = lockFile ?? `${require('node:os').tmpdir()}/tucano-${crypto.createHash('sha256').update(issuer + clientId).digest('hex').slice(0, 16)}.lock`;
+  const lock = lockFile ?? `${os.tmpdir()}/tucano-${crypto.createHash('sha256').update(issuer + clientId).digest('hex').slice(0, 16)}.lock`;
   const verifyJwt = jwtVerifier({ issuer, audience: clientId, fetch, now });
   let discovery = null;
 
@@ -277,4 +326,4 @@ function muiraLogin({
   };
 }
 
-module.exports = { muiraLogin, keyring, memoryStore, withLock };
+module.exports = { muiraLogin, keyring, fileStore, storeFor, memoryStore, withLock };

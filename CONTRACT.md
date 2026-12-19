@@ -112,6 +112,13 @@ node tucano-auth.cjs logout         # revoga o refresh no Muira e apaga o local
   incluída. Por isso o client do Tucano é confidencial, a porta é fixa e o
   segredo fica no cofre do sistema (Secret Service, via `secret-tool`), assim
   como a sessão. O valor entra pelo stdin e nunca aparece na lista de processos.
+- Sem Secret Service disponível, `"store": "file"` no `muira.json` guarda
+  segredo e sessão em `~/.local/state/tucano/<serviço>.secrets.json`, com
+  permissão 0600 e gravação atômica. É mais fraco que o cofre: qualquer
+  processo do usuário e os backups da home conseguem ler esse arquivo. Só é
+  usado quando pedido. Nesta máquina, o KWallet 6 está rodando, mas a API de
+  Secret Service dele está desligada (`org.freedesktop.secrets` não responde).
+  `keyringService` separa perfis, por exemplo, testes da sessão real.
 - O refresh roda dentro de uma trava entre processos, e a sessão é relida
   depois de pegar a trava. Assim, dois processos nunca reutilizam o mesmo
   refresh token, o que faria o Muira revogar a família inteira. Se a resposta
@@ -129,6 +136,9 @@ Testes:
   rotaciona o refresh e confirma que reutilizar o refresh antigo revoga a
   família. Não está no CI, porque a imagem do Muira vem de um repositório
   privado.
+- `node experiments/muira-harness-setup.cjs <pasta> <serviço> [keyring|file]`
+  prepara um teste de harness com identidade do Muira: admin, client,
+  consentimento, login gravado e `muira.json`.
 
 Outros testes: `node --test gateway.test.cjs identity.test.cjs` (autorizador
 e Muira falsos, JWKS com AKP antes da RSA) e, no Guará, `node sdk/governed.cjs`
@@ -172,6 +182,7 @@ deixar passar.
 |---|---|---|
 | Claude Code | `hooks/claude-code.cjs` como hook `PreToolUse` | `Bash`, `Write`, `Edit`, `Read`, `mcp__*` |
 | OpenCode V2 | plugin `hooks/opencode` (hook de permissão `evaluate`; `tool.execute.before` no V1) | `shell`, `edit`, `read`, ... |
+| Grok 2.0.25 | o mesmo `hooks/claude-code.cjs`, num arquivo em `.grok/hooks/` ou `~/.grok/hooks/` | `run_terminal_command`, ... |
 
 No OpenCode, o plugin roda no serviço compartilhado. Por isso o caminho do
 `hook.json` vai nas opções do plugin, não numa variável de ambiente:
@@ -181,7 +192,15 @@ No OpenCode, o plugin roda no serviço compartilhado. Por isso o caminho do
               "options": {"config": "/caminho/hook.json"}}]}
 ```
 
-Grok ainda não tem integração: falta confirmar se ele oferece hooks.
+O Grok aceita hooks no formato do Claude Code e respeita
+`permissionDecision: "deny"` mesmo com `--permission-mode bypassPermissions`.
+Ele também carrega os hooks do `~/.claude/settings.json`. Atenção: o Grok só
+roda hooks em pastas marcadas como confiáveis. Numa pasta não confiável, o
+Tucano não é consultado.
+
+Para usar a identidade do Muira dentro do harness, `"muira"` no `hook.json`
+pode ser o caminho do `muira.json`, porque o processo do harness não herda o
+ambiente do shell.
 
 Provas em harness real (19/12/2026), com Guará real e identidade local:
 
@@ -190,6 +209,13 @@ Provas em harness real (19/12/2026), com Guará real e identidade local:
   mesmo comando rodou.
 - **Claude Code 2.1.353** com `--allowedTools Bash`: o hook `PreToolUse` negou
   o `Bash` com o mesmo motivo.
+
+- **Grok 2.0.25** com `--permission-mode bypassPermissions` e **identidade
+  pelo Muira** (instância descartável, login PKCE de verdade): o comando foi
+  bloqueado pela política. Com a política liberada na v2, ele rodou. Depois de
+  `tucano-auth logout`, que revoga a sessão no Muira, o hook negou com "faça
+  login com `tucano-auth login`". Para o teste, a pasta temporária foi marcada
+  como confiável no Grok, com a sua autorização, e a entrada foi removida ao final.
 
 No primeiro teste, o OpenCode deixou passar porque a configuração usava
 `bash`. No V2 a ação se chama `shell`.

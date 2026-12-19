@@ -8,17 +8,19 @@
 //   tucano-auth logout                    revoke the refresh token and forget it
 //
 // Config: $TUCANO_MUIRA_CONFIG or ~/.config/tucano/muira.json with
-// {"issuer": "...", "clientId": "...", "redirectUri": "http://127.0.0.1:PORT/callback"}.
+// {"issuer": "...", "clientId": "...", "redirectUri": "http://127.0.0.1:PORT/callback",
+//  "keyringService": "tucano",   (optional; separates profiles)
+//  "store": "keyring"}           ("file" only where no Secret Service exists: weaker).
 // The offline option (localUser) needs no login and does not use this file.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { muiraLogin, keyring } = require('./login.cjs');
+const { muiraLogin, storeFor } = require('./login.cjs');
 
 function config() {
   const file = process.env.TUCANO_MUIRA_CONFIG ?? path.join(os.homedir(), '.config/tucano/muira.json');
-  const { issuer, clientId, redirectUri } = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return { issuer, clientId, redirectUri };
+  const { issuer, clientId, redirectUri, store, keyringService } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return { issuer, clientId, redirectUri, store, keyringService };
 }
 
 const USAGE = 'usage: tucano-auth set-secret|login [--mfa]|status|token|logout';
@@ -27,16 +29,17 @@ async function main([command, ...flags]) {
   if (!['set-secret', 'login', 'status', 'token', 'logout'].includes(command)) {
     throw new Error(USAGE);
   }
-  const store = keyring();
+  const { store: kind, keyringService, ...login } = config();
+  const store = storeFor({ store: kind, keyringService });
   if (command === 'set-secret') {
     const secret = fs.readFileSync(0, 'utf8').trim();
     if (!secret) {
       throw new Error('Pipe the client secret on stdin');
     }
     store.set('client_secret', secret);
-    return console.error('Client secret stored in the keyring.');
+    return console.error(kind === 'file' ? 'Client secret stored in the 0600 file store.' : 'Client secret stored in the keyring.');
   }
-  const session = muiraLogin({ ...config(), store });
+  const session = muiraLogin({ ...login, store });
   if (command === 'login') {
     const mfa = flags.includes('--mfa');
     const who = await session.login(mfa ? { acr: 'mfa', maxAge: 43200 } : {});
